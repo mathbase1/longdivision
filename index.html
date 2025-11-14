@@ -1,1 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bus-Stop Division Drill</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+<style>
+:root{--cell:clamp(52px,14vw,80px);--cInd:#4338ca;--cLav:#ecebff;--cGood:#bbf7d0;--cBad:#f9a8d4;--answer:#c7d2fe}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{display:flex;flex-direction:column;align-items:center;font-family:system-ui,Arial,sans-serif;background:var(--cLav);color:#312e81;overflow:auto}
+h1{margin:18px 0 6px;font-size:1.9rem;text-align:center}
+#hud{margin-bottom:6px;font-size:1rem;display:flex;gap:1rem;flex-wrap:wrap;justify-content:center}
+.main{flex:1 0 auto;display:flex;flex-direction:column;align-items:center;gap:.9rem;padding-bottom:68px}
 
+/* drag bar */
+#qbar{display:flex;align-items:center;gap:8px;margin-bottom:16px;flex-wrap:wrap;justify-content:center}
+.qbox{width:var(--cell);height:var(--cell);border:4px solid var(--cInd);display:flex;align-items:center;justify-content:center;font-size:calc(var(--cell)*0.43);background:#fff;user-select:none}
+.qbox.digit{cursor:grab}
+.qcolon{background:#fff;font-weight:700;font-size:calc(var(--cell)*0.55);border:none;width:auto;padding:0 6px}
+
+/* grid */
+table{border-collapse:collapse}
+th,td{height:var(--cell);border:4px solid var(--cInd);text-align:center;vertical-align:middle;position:relative;overflow:hidden}
+th{background:#dbeafe;font-size:calc(var(--cell)*0.15)}
+.digitCell{width:var(--cell)}
+.bstopLeft{border-left:6px solid #000;border-right:none}
+.bstopTop{border-top:6px solid #000}
+.drop{background:#f1f5f9}
+.drop.filled{background:#fff;font-size:calc(var(--cell)*0.48)}
+.right{box-shadow:0 0 0 4px var(--cGood) inset}
+.wrong{box-shadow:0 0 0 4px var(--cBad) inset}
+.quotient td.digitCell{background:var(--answer)}
+input.digit{width:100%;height:100%;border:none;background:#fff;color:#14532d;font-size:calc(var(--cell)*0.48);text-align:center;outline:4px solid transparent}
+input.digit:focus{outline:4px solid var(--cInd)}
+/* carry box */
+.carryBox{position:absolute;top:4px;left:4px;height:24px;width:24px;border:2px solid var(--cInd);border-radius:4px;background:#fff;display:flex;align-items:center;justify-content:center}
+.carryBox input{width:100%;height:100%;border:none;font-size:.9rem;text-align:center}
+.carryBox.wide{width:46px}
+/* carry tool */
+.carryTool{position:fixed;right:16px;top:50%;transform:translateY(-50%);width:var(--cell);height:var(--cell);border:4px dashed var(--cInd);background:#fff;display:flex;align-items:center;justify-content:center;font-size:calc(var(--cell)*0.4);cursor:grab}
+.carryTool::before{content:"□";color:#312e81}
+/* buttons */
+.controls{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);display:flex;gap:14px}
+button{padding:9px 26px;font-size:.95rem;border:none;border-radius:9px;font-weight:600;cursor:pointer}
+#checkBtn{background:#4f46e5;color:#fff}
+#newBtn{background:#e2e8f0}
+/* overlay & flash */
+#overlay{position:fixed;inset:0;background:rgba(0,0,0,.7);display:flex;justify-content:center;align-items:center;z-index:100}
+.card{background:#fff;border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:12px;width:300px}
+.card label{font-weight:600}.hidden{display:none}
+@keyframes flashRed{0%{background:rgba(255,0,0,.25)}100%{background:transparent}}
+body.flash{animation:flashRed .35s ease-out}
+</style>
+</head>
+<body>
+
+<!-- carry tool -->
+<div id="carryTool" class="carryTool" draggable="true" title="Drag onto a cell to add a carry box"></div>
+
+<!-- overlay -->
+<div id="overlay">
+  <div class="card">
+    <h2 style="text-align:center">Start Quiz</h2>
+    <label>Name</label><input id="nameInput" placeholder="Your name">
+    <label>Mode</label>
+    <label><input type="radio" name="mode" value="timed" checked> Timed</label>
+    <label><input type="radio" name="mode" value="target"> Target</label>
+    <div id="timeOpts" style="display:flex;flex-direction:column;gap:2px;margin-left:10px">
+      <label><input type="radio" name="timer" value="300"> 5&nbsp;min</label>
+      <label><input type="radio" name="timer" value="600" checked> 10&nbsp;min</label>
+      <label><input type="radio" name="timer" value="900"> 15&nbsp;min</label>
+    </div>
+    <div id="goalOpt" class="hidden" style="display:flex;flex-direction:column;gap:4px">
+      <label>Target&nbsp;score</label><input id="goalInput" type="number" min="1" placeholder="e.g. 20">
+    </div>
+    <button id="startBtn" style="background:#16a34a;color:#fff;border:none;padding:8px;border-radius:8px">Start</button>
+  </div>
+</div>
+
+<h1>Bus-Stop Division</h1>
+<div id="hud">
+  <span id="hudName"></span>
+  <span id="hudScore">Score&nbsp;0</span>
+  <span id="hudTimer" class="hidden">Time&nbsp;<span id="timer">0:00</span></span>
+  <span id="hudGoal"  class="hidden">Goal&nbsp;<span id="goalLabel"></span></span>
+</div>
+
+<div class="main">
+  <div id="qbar"></div>
+  <div id="grid"></div>
+</div>
+
+<div class="controls">
+  <button id="checkBtn">Check</button>
+  <button id="newBtn">New&nbsp;Problem</button>
+</div>
+
+<script>
+/* helpers */
+const $   = id=>document.getElementById(id);
+const rnd = (a,b)=>Math.floor(Math.random()*(b-a+1))+a;
+const confetti=window.confetti;
+
+/* state */
+let A=0,B=0,score=0,name='Player';
+let mode='timed',timeLeft=0,timer=null,goal=null;
+
+/* overlay control */
+[...document.querySelectorAll('input[name="mode"]')].forEach(r=>r.onchange=()=>toggleMode(r.value));
+function toggleMode(v){$('timeOpts').classList.toggle('hidden',v!=='timed');$('goalOpt').classList.toggle('hidden',v!=='target');}
+toggleMode('timed');
+
+$('startBtn').onclick=()=>{
+  name=$('nameInput').value.trim()||'Player';
+  mode=document.querySelector('input[name="mode"]:checked').value;
+  score=0;updateScore();$('hudName').textContent=`👤 ${name}`;
+  if(mode==='timed'){timeLeft=parseInt(document.querySelector('input[name="timer"]:checked').value,10);$('hudTimer').classList.remove('hidden');$('hudGoal').classList.add('hidden');startTimer();}
+  else{$('hudGoal').classList.remove('hidden');$('hudTimer').classList.add('hidden');goal=parseInt($('goalInput').value,10)||0;$('goalLabel').textContent=goal;clearInterval(timer);$('timer').textContent='∞';}
+  $('overlay').style.display='none';newProblem();
+};
+
+/* timer */
+function startTimer(){clearInterval(timer);tick();timer=setInterval(tick,1000);
+ function tick(){ $('timer').textContent=`${Math.floor(timeLeft/60)}:${String(timeLeft%60).padStart(2,'0')}`; if(timeLeft--<=0)endQuiz("⏰ Time's up!"); }}
+
+/* drag bar */
+function buildQBar(){
+  const bar=$('qbar');bar.innerHTML='';
+  render(A,'dividend');bar.appendChild(sym('÷','qcolon'));render(B,'divisor');
+  function render(num,row){[...String(num)].forEach((d,i)=>{const b=document.createElement('div');b.className='qbox digit';b.textContent=d;b.draggable=true;b.dataset.row=row;b.dataset.pos=i;b.dataset.val=d;b.ondragstart=e=>e.dataTransfer.setData('text/plain',JSON.stringify({row,pos:i,val:d}));bar.appendChild(b);});}
+  function sym(c,cls){const e=document.createElement('div');e.className=`qbox ${cls}`;e.textContent=c;return e;}
+}
+
+/* dynamic grid */
+function buildGrid(){
+  const dLen=String(A).length;                         // 2,3,4
+  const pvLabels={4:['1 000','100','10','1'],3:['100','10','1'],2:['10','1']}[dLen];
+  const qLen=dLen;                                    // same # quotient cells
+
+  const tbl=document.createElement('table');
+
+  /* headers: 3 blanks + pvLabels */
+  const htr=document.createElement('tr');
+  for(let i=0;i<3;i++){const th=document.createElement('th');th.style.border='none';htr.appendChild(th);}
+  pvLabels.forEach(txt=>{const th=document.createElement('th');th.className='digitCell';th.textContent=txt;htr.appendChild(th);});
+  tbl.appendChild(htr);
+
+  /* quotient row */
+  const qtr=document.createElement('tr');qtr.className='quotient';
+  for(let i=0;i<3;i++){const td=document.createElement('td');td.style.border='none';qtr.appendChild(td);}
+  for(let c=0;c<qLen;c++){const td=document.createElement('td');td.className='digitCell';
+    const inp=document.createElement('input');inp.className='digit ans';inp.maxLength=1;inp.oninput=()=>inp.value=inp.value.replace(/[^0-9]/g,'');
+    td.appendChild(inp);qtr.appendChild(td);}
+  tbl.appendChild(qtr);
+
+  /* workings row */
+  const wtr=document.createElement('tr');
+  /* divisor cells (3) */
+  for(let c=0;c<3;c++){const td=document.createElement('td');td.className='digitCell drop';td.dataset.row='divisor';td.dataset.col=c;td.ondragover=e=>e.preventDefault();td.ondrop=handleDrop;if(c===2)td.style.borderRight='none';wtr.appendChild(td);}
+  /* dividend cells (dLen) */
+  for(let c=0;c<dLen;c++){const td=document.createElement('td');td.className='digitCell drop';if(c===0)td.classList.add('bstopLeft');td.style.borderTop='6px solid #000';td.dataset.row='dividend';td.dataset.col=c;td.ondragover=e=>e.preventDefault();td.ondrop=handleDrop;td.ondblclick=()=>td.querySelector('.carryBox')?.remove();wtr.appendChild(td);}
+  tbl.appendChild(wtr);
+
+  $('grid').innerHTML='';$('grid').appendChild(tbl);
+}
+
+/* carry tool */
+$('carryTool').ondragstart=e=>e.dataTransfer.setData('text/plain',JSON.stringify({type:'carry'}));
+function addCarry(cell){if(cell.querySelector('.carryBox'))return;const box=document.createElement('div');box.className='carryBox';const inp=document.createElement('input');inp.maxLength=2;inp.oninput=()=>box.classList.toggle('wide',inp.value.length>1);box.appendChild(inp);cell.appendChild(box);}
+
+/* drag handler */
+function handleDrop(e){
+  const data=JSON.parse(e.dataTransfer.getData('text/plain'));
+  const cell=e.currentTarget;
+  /* carry */
+  if(data.type==='carry'){if(cell.dataset.row==='dividend')addCarry(cell);return;}
+  /* divisor */
+  if(cell.dataset.row==='divisor'){const want=[...Array(3-String(B).length).fill(''),...String(B)];const pass=(data.row==='divisor'&&want[+cell.dataset.col]===data.val);if(pass){cell.textContent=data.val;cell.classList.add('filled');}else flash(cell);return;}
+  /* dividend */
+  if(cell.dataset.row==='dividend'){const len=String(A).length;const offset=len-String(A).length;const pass=(data.row==='dividend'&&+cell.dataset.col===+data.pos);if(pass){cell.textContent=data.val;cell.classList.add('filled');}else flash(cell);}
+}
+const flash=el=>{el.classList.add('wrong');setTimeout(()=>el.classList.remove('wrong'),350);};
+
+/* generator: dividend 2-4 digits, divisor 2-30 (whole quotient) */
+function newProblem(){
+  while(true){
+    B=rnd(2,30);
+    const qMax=Math.floor(9999/B);
+    if(qMax<2)continue;
+    const Q=rnd(2,qMax);
+    A=B*Q;
+    const len=String(A).length;
+    if(len>=2&&len<=4)break;
+  }
+  buildQBar();buildGrid();document.querySelectorAll('.right,.wrong').forEach(el=>el.classList.remove('right','wrong'));
+}
+
+/* scoring (quotient only, floating allowed) */
+const updateScore=()=>$('hudScore').textContent=`Score ${score}`;
+const yay=()=>confetti({particleCount:110,spread:65,origin:{y:.25}});
+const nay=()=>{document.body.classList.add('flash');setTimeout(()=>document.body.classList.remove('flash'),350);};
+
+$('checkBtn').onclick=()=>{
+  const cells=[...document.querySelectorAll('.ans')];
+  let typed=cells.map(c=>(c.value||'').trim()).join('').replace(/^0+/,'');
+  if(typed==='')typed='0';
+  const ok=typed===String(A/B);
+  cells.forEach(c=>{c.classList.toggle('right',ok);c.classList.toggle('wrong',!ok);});
+  if(ok){score++;updateScore();yay();newProblem();if(mode==='target'&&score>=goal)endQuiz('🎉 Goal reached!');}
+  else{score=Math.max(0,score-1);updateScore();nay();}
+};
+
+/* misc */
+const endQuiz=msg=>{alert(`${msg}\nFinal score: ${score}`);location.reload()};
+$('newBtn').addEventListener('click',newProblem);
+</script>
+</body>
+</html>
